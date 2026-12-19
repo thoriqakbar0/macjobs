@@ -1,12 +1,22 @@
 # macjobs
 
-Say you have a build running in one terminal and a test suite ready to go in another. Submit both to `macjobs`. If there's room, they'll run together. Otherwise the tests wait for the build to finish. You can close either terminal and come back later for the logs.
+**Slurm, but for Mac.**
 
-The queue belongs to your macOS account. Terminal windows and coding agents share it whenever they use `macjobs`.
+On a shared Linux box, I'd submit a job to Slurm and go do something else. I wanted to do the same thing on my MacBook. The other people using up all the RAM on my MacBook are usually me, in a couple of different terminals, and a coding agent or two.
+
+```console
+$ macjobs submit --cpu 2 --mem 4G -- cargo build -j 2
+42
+$ macjobs logs 42
+```
+
+I can close the terminal I submitted 42 from. As long as I remember the number I can check up on it from any other terminal on the same Mac. If I forget the number there's `macjobs list`.
+
+There's one queue per user. There's no Slurm involved. In particular, if you feed it a shell script with a bunch of `#SBATCH` lines at the top, those are just comments.
 
 ## Install
 
-Sign in to the Mac desktop. You'll need more than 8 GiB of RAM and Python 3.10 or newer. There's nothing to install with pip. The launcher saves the path to Python, so avoid temporary virtual environments.
+You'll need a Mac with more than 8 GiB of RAM. Run this from a Terminal window on the Mac, with whichever Python 3.10 or newer you intend to keep around. If you use the Python from a throwaway virtualenv you'll break the launcher when you throw it away.
 
 ```sh
 git clone https://github.com/thoriqakbar0/macjobs.git
@@ -17,9 +27,9 @@ export PATH="$HOME/.local/bin:$PATH"
 macjobs status
 ```
 
-The installer writes to `~/.local/bin`, `~/.local/lib/macjobs`, `~/.local/state/macjobs` and `~/Library/LaunchAgents`. It stops if it finds an existing installation. If a new terminal can't find `macjobs`, add the `export` line above to your shell profile.
+Nothing to pip install. The files go in `~/.local/{bin,lib/macjobs,state/macjobs}` and `~/Library/LaunchAgents`. The installer won't overwrite an old copy. You may want that last `export` in your shell profile.
 
-## Run your first job
+## Try it
 
 ```sh
 id=$(macjobs submit -- /bin/echo "hello from the queue")
@@ -27,58 +37,67 @@ macjobs wait "$id"
 macjobs logs "$id"
 ```
 
-The last command prints `hello from the queue`. When you close the terminal, you lose the shell variable `id` but keep the job record. Use `macjobs list` to find the number again, then substitute it for `ID` below.
-
-| Command | What it does |
+| Command | Result |
 | --- | --- |
-| `macjobs submit --cpu 2 --mem 4G -- cargo build -j 2` | Queue a build from the current directory and print its ID. |
-| `macjobs list` | Show job IDs, states and exit codes. |
-| `macjobs status` | Show capacity, memory headroom, queue length and optional Anagram activity. |
-| `macjobs logs ID` | Print combined stdout and stderr so far. |
-| `macjobs wait ID` | Wait for the job and return its exit code. |
-| `macjobs cancel ID` | Cancel a queued job or stop a running process group. |
+| `macjobs submit -- command args...` | A job number |
+| `macjobs list` | Job numbers, states and exit codes |
+| `macjobs status` | CPU slots, memory, queue length and Anagram status |
+| `macjobs logs 42` | stdout and stderr so far, interleaved |
+| `macjobs wait 42` | The exit status of job 42 |
+| `macjobs cancel 42` | Remove 42 from the queue or stop it if it's running |
 
-## Why is my job still queued?
+## Why are there two 2s in the Cargo example?
 
-Check `macjobs list` first. Jobs start in order. A build waiting for 8 GiB can hold up a 512 MiB job behind it. If the build can wait, cancel it and submit it again later.
+Suppose I have three different checkouts of the same project and I want to build all three. I can afford to run two builds at a time on my laptop, at two cores apiece. I could go round to each of the three terminals and type `cargo build -j 2`, but then who's going to tell the third one to wait?
 
-Next, run `macjobs status`. On a Mac with 8 logical CPUs and 24 GiB of RAM, the queue gets 5 CPU slots and 16 GiB. The scheduler always sets aside 3 CPUs and 8 GiB, leaving at least one slot for jobs. That allowance includes 2 CPUs and 4 GiB for the optional Anagram worker, even on Macs without it.
+I've got five slots on this machine. Each `--cpu 2` takes two of them. After the first two builds have started there's only one slot left, so the third build has to wait for one of the others to finish.
 
-A free slot alone may not be enough. macOS memory pressure pauses new starts. When pressure is normal, the scheduler adds up the running jobs' reservations and the next request. That sum must fit in free plus file-backed memory, less 1 GiB. This errs on the cautious side because some reserved memory may already be in use.
+## Scheduling
 
-**A reservation only affects the queue.** In the Cargo example, `--cpu 2` tells macjobs how many slots to book. The separate `-j 2` tells Cargo how many jobs to run. Omit both scheduler flags and you'll reserve one CPU and 1 GiB. For memory, use bytes or a suffix such as `512M` or `4G`.
+| Setting | How it works |
+| --- | --- |
+| Order | First come, first served. A smaller job can't jump the queue. |
+| Defaults | One CPU and 1 GiB per job. Give memory in bytes or use a suffix such as `512M` or `4G`. |
+| CPU slots | Logical CPU count minus three, with a minimum of one slot. |
+| Memory pool | Physical RAM minus 8 GiB. On a 24 GiB Mac that leaves 16 GiB. |
+| Headroom | The fixed deduction includes 2 CPUs and 4 GiB for the optional Anagram worker, even without it installed. |
+| Memory pressure | New jobs wait until pressure returns to normal. Running reservations plus the next request must fit in free and file-backed memory minus 1 GiB. This can count allocated memory twice. |
+| Enforcement | Reservations affect start times only. A job can use more than it asks for. |
 
-## What happens to my command?
+## Running commands
 
-The command runs with your permissions and no sandbox. Use trusted programs that stay in the foreground and don't prompt for input. The job gets your working directory and PATH, a few basic environment variables and closed stdin.
-
-If you want a pipe, pass it to a shell. Otherwise macjobs treats each argument literally.
+Jobs run unsandboxed as your user. Stick to trusted foreground commands. Each gets the submitting directory and PATH, a minimal environment and closed stdin. Arguments are literal. For a pipeline, ask for a shell.
 
 ```sh
 macjobs submit -- /bin/sh -c 'git ls-files | wc -l'
 ```
 
-Job records and logs stay in `~/.local/state/macjobs` until you remove them. The scheduler drops arguments and PATH from finished records. Keep secrets out of arguments and output. If you use the optional `anagram-local` worker, send drafts straight to its stdin so they stay out of this queue.
+| Question | Answer |
+| --- | --- |
+| Where's the output? | `~/.local/state/macjobs/42.log` for job 42. Logs and records stay until you remove them. |
+| What gets saved? | Arguments and PATH stay in the record until completion. Keep secrets out of arguments and output. Send drafts directly to `anagram-local` on stdin. |
+| What does cancel kill? | The process group gets SIGTERM, then SIGKILL after two seconds if needed. Detached children can escape. |
+| What does wait return? | The command's exit code or 128 plus the signal number. Special cases include lost result (125), launch failure (126), missing command (127) and cancellation (130). |
+| What survives a reboot? | Queued jobs resume at login. Running jobs are interrupted and never replayed. |
 
-## Cancellation and recovery
+## Recovery and tests
 
-Cancellation sends `SIGTERM` to the process group and escalates to `SIGKILL` after two seconds. A process that detaches can escape cancellation.
-
-`wait` returns the command's exit code or 128 plus the signal number. The scheduler uses 125 for a lost result, 126 for a launch failure, 127 for a missing command and 130 for cancellation.
-
-The LaunchAgent resumes dispatch after a dispatcher crash or at login. A reboot interrupts running commands. The scheduler never replays them. An idle agent may appear stopped.
+The LaunchAgent restarts a crashed dispatcher. It's normal for the agent to be stopped when the queue is empty.
 
 ```sh
 launchctl print "gui/$(id -u)/local.macjobs.recovery"
 ```
 
-To unload the agent after the queue drains, run `launchctl bootout "gui/$(id -u)/local.macjobs.recovery"`.
+Once the queue is empty you can unload the agent with
 
-## Test and contribute
+```sh
+launchctl bootout "gui/$(id -u)/local.macjobs.recovery"
+```
 
-Run `python3 verify.py` from the checkout in a macOS desktop session. The tests need four pool CPUs, 4 GiB of pool memory and 3 GiB of live headroom. They install into a temporary home, register a separate LaunchAgent, stop the test dispatcher to exercise recovery and unload the agent afterward.
+## Contributing
 
-For a bug report, include the macOS and Python versions and a minimal command that reproduces the problem. Remove private paths and output. For behavior changes, include a test in `verify.py`.
+- Test with [`python3 verify.py`](verify.py) on the Mac desktop (4 slots, 4 GiB pool, 3 GiB headroom). Recovery tests use a temporary home and separate LaunchAgent.
+- Report bugs with a minimal reproducer and macOS/Python versions. Omit private data.
 
 ## License
 
