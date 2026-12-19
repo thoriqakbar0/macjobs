@@ -2,7 +2,11 @@
 
 **Slurm, but for Mac.**
 
-On a shared Linux box, I'd submit a job to Slurm and go do something else. I wanted to do the same thing on my MacBook. The other people using up all the RAM on my MacBook are usually me, in a couple of different terminals, and a coding agent or two.
+Slurm is a job scheduler for Linux clusters. On a shared Linux box, instead of asking around to see who's using the machine and when they'll be done with it, I can submit a job to Slurm and let it wait its turn.
+
+I wanted the same thing on my MacBook. The other people using up all the RAM on my MacBook are usually me, in a couple of different terminals, and a coding agent or two.
+
+`macjobs` is a little queue they can all share. Here's how I'd ask it to start a build when there are two CPU slots and 4 GiB of memory to spare.
 
 ```console
 $ macjobs submit --cpu 2 --mem 4G -- cargo build -j 2
@@ -50,7 +54,7 @@ macjobs logs "$id"
 
 Suppose I have three different checkouts of the same project and I want to build all three. I can afford to run two builds at a time on my laptop, at two cores apiece. I could go round to each of the three terminals and type `cargo build -j 2`, but then who's going to tell the third one to wait?
 
-I've got five slots on this machine. Each `--cpu 2` takes two of them. After the first two builds have started there's only one slot left, so the third build has to wait for one of the others to finish.
+The `-j 2` is between me and Cargo. It's the `--cpu 2` that tells macjobs how much room to leave for the other builds. I've got five slots on this machine. After the first two builds have started there's only one slot left, so the third build has to wait for one of the others to finish.
 
 ## Scheduling
 
