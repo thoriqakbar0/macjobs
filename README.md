@@ -2,11 +2,13 @@
 
 **Slurm, but for Mac.**
 
-Slurm is a job scheduler for Linux clusters. On a shared Linux box, instead of asking around to see who's using the machine and when they'll be done with it, I can submit a job to Slurm and let it wait its turn.
+My coding agents were using up RAM like crazy.
 
-I wanted the same thing on my MacBook. My coding agents were using up RAM like crazy.
+I’m in the slightly ridiculous position of needing a job scheduler on a machine on which, to the best of my knowledge, I’m the only user. I can ask an agent to take it easy on the memory. What I can’t very well ask it to do is keep an eye on what I’m up to in the other four terminals.
 
-`macjobs` is a little queue they can all share. Here's how I'd ask it to start a build when there are two CPU slots and 4 GiB of memory to spare.
+On a Linux machine shared with other people I’d submit the job to Slurm. What I like about Slurm is that even if there isn’t room to run my job there’s generally room to take my order.
+
+I wrote a little queue called `macjobs` so I could do much the same on my MacBook. I can give each agent the following command.
 
 ```console
 $ macjobs submit --cpu 2 --mem 4G -- cargo build -j 2
@@ -14,13 +16,19 @@ $ macjobs submit --cpu 2 --mem 4G -- cargo build -j 2
 $ macjobs logs 42
 ```
 
-I can close the terminal I submitted 42 from. As long as I remember the number I can check up on it from any other terminal on the same Mac. If I forget the number there's `macjobs list`.
+I can close the terminal now. If I remember the number 42 I can ask after the build from any other terminal on the same Mac. If I don’t there’s `macjobs list`.
 
-There's one queue per user. There's no Slurm involved. In particular, if you feed it a shell script with a bunch of `#SBATCH` lines at the top, those are just comments.
+I tell macjobs how much room to allow for me (`--cpu 2 --mem 4G`). I tell Cargo how many jobs to run (`-j 2`). There’s nothing to prevent me from telling the queue one thing and Cargo another. Once I’ve been let in, I’m on my honour.
+
+If I have five slots I can fit two of these builds in at once, memory permitting. I can submit as many more as I like. I’ll have numbers for all of them and one CPU slot I’ve no immediate use for.
+
+There’s one queue per user. No part of Slurm is required. In particular a line beginning with `#SBATCH` in a shell script is just a comment.
 
 ## Install
 
-You'll need a Mac with more than 8 GiB of RAM. Run this from a Terminal window on the Mac, with whichever Python 3.10 or newer you intend to keep around. If you use the Python from a throwaway virtualenv you'll break the launcher when you throw it away.
+You’ll need more than 8 GiB in the Mac to have anything left over after the deduction in the table below. I use whichever copy of Python 3.10 or later I’m least likely to delete. In particular if you make a temporary virtualenv for the purpose you’ll have to remember never to throw it away. The launcher goes on using that Python.
+
+Here’s what I run in Terminal on the Mac.
 
 ```sh
 git clone https://github.com/thoriqakbar0/macjobs.git
@@ -31,7 +39,14 @@ export PATH="$HOME/.local/bin:$PATH"
 macjobs status
 ```
 
-Nothing to pip install. The files go in `~/.local/{bin,lib/macjobs,state/macjobs}` and `~/Library/LaunchAgents`. The installer won't overwrite an old copy. You may want that last `export` in your shell profile.
+I’ve nothing to install with pip. I’d put the `export` in my shell profile as well, or I’ll have to go through the business of explaining to each new terminal where I’ve put the program. The installer won’t overwrite an old copy.
+
+| Where | What |
+| --- | --- |
+| `~/.local/bin` | Launcher |
+| `~/.local/lib/macjobs` | Program |
+| `~/.local/state/macjobs` | Queue and logs |
+| `~/Library/LaunchAgents` | Recovery |
 
 ## Try it
 
@@ -50,12 +65,6 @@ macjobs logs "$id"
 | `macjobs wait 42` | The exit status of job 42 |
 | `macjobs cancel 42` | Remove 42 from the queue or stop it if it's running |
 
-## Why are there two 2s in the Cargo example?
-
-Suppose I have three different checkouts of the same project and I want to build all three. I can afford to run two builds at a time on my laptop, at two cores apiece. I could go round to each of the three terminals and type `cargo build -j 2`, but then who's going to tell the third one to wait?
-
-The `-j 2` is between me and Cargo. It's the `--cpu 2` that tells macjobs how much room to leave for the other builds. I've got five slots on this machine. After the first two builds have started there's only one slot left, so the third build has to wait for one of the others to finish.
-
 ## Scheduling
 
 | Setting | How it works |
@@ -70,7 +79,13 @@ The `-j 2` is between me and Cargo. It's the `--cpu 2` that tells macjobs how mu
 
 ## Running commands
 
-Jobs run unsandboxed as your user. Stick to trusted foreground commands. Each gets the submitting directory and PATH, a minimal environment and closed stdin. Arguments are literal. For a pipeline, ask for a shell.
+For a pipeline it’s the shell I want to put in the queue. Otherwise all I’ve done is supply Git with a couple of rather unusual arguments. There’s no shell to make anything of the vertical bar.
+
+| What the command gets | Details |
+| --- | --- |
+| Permissions | Yours, unsandboxed. Only submit trusted foreground commands. |
+| Directory and PATH | Inherited at submission |
+| Input and environment | Closed stdin, literal arguments, minimal environment |
 
 ```sh
 macjobs submit -- /bin/sh -c 'git ls-files | wc -l'
@@ -86,7 +101,7 @@ macjobs submit -- /bin/sh -c 'git ls-files | wc -l'
 
 ## Recovery and tests
 
-The LaunchAgent restarts a crashed dispatcher. It's normal for the agent to be stopped when the queue is empty.
+The LaunchAgent restarts a crashed dispatcher. I wouldn’t expect to find the latter running with an empty queue.
 
 ```sh
 launchctl print "gui/$(id -u)/local.macjobs.recovery"
@@ -100,8 +115,11 @@ launchctl bootout "gui/$(id -u)/local.macjobs.recovery"
 
 ## Contributing
 
-- Test with [`python3 verify.py`](verify.py) on the Mac desktop (4 slots, 4 GiB pool, 3 GiB headroom). Recovery tests use a temporary home and separate LaunchAgent.
-- Report bugs with a minimal reproducer and macOS/Python versions. Omit private data.
+| On the Mac desktop | [`python3 verify.py`](verify.py) |
+| --- | --- |
+| Assumptions | Four slots, 4 GiB pool, 3 GiB headroom |
+| Recovery | Temporary home and separate LaunchAgent |
+| Bug reports | Small reproducer, macOS and Python versions, no private data |
 
 ## License
 
