@@ -4,7 +4,7 @@
 
 Slurm is a job scheduler for Linux clusters. On a shared Linux box, instead of asking around to see who's using the machine and when they'll be done with it, I can submit a job to Slurm and let it wait its turn.
 
-I wanted the same thing on my MacBook. The other people using up all the RAM on my MacBook are usually me, in a couple of different terminals, and a coding agent or two.
+I wanted the same thing on my MacBook. My coding agents were using up RAM like crazy.
 
 `macjobs` is a little queue they can all share. Here's how I'd ask it to start a build when there are two CPU slots and 4 GiB of memory to spare.
 
