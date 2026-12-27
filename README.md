@@ -54,7 +54,18 @@ I’ve nothing to install with pip. I’d put the `export` in my shell profile a
 id=$(macjobs submit -- /bin/echo "hello from the queue")
 macjobs wait "$id"
 macjobs logs "$id"
+macjobs list
 ```
+
+`wait` says nothing. It comes back when the job is over, with the job’s exit status as its own. If this is the first job I’ve ever submitted, the last two commands print
+
+```text
+hello from the queue
+ID STATE CPU MEM EXIT COMMAND
+1 done 1 1G 0 'echo'
+```
+
+The 0 under `EXIT` is the `echo` command’s. A job that’s still waiting its turn says `queued` and has a dash there instead.
 
 | Command | Result |
 | --- | --- |
@@ -74,8 +85,8 @@ macjobs logs "$id"
 | CPU slots | Logical CPU count minus three, with a minimum of one slot. |
 | Memory pool | Physical RAM minus 8 GiB. On a 24 GiB Mac that leaves 16 GiB. |
 | Headroom | The fixed deduction includes 2 CPUs and 4 GiB for the optional Anagram worker, even without it installed. |
-| Memory pressure | New jobs wait until pressure returns to normal. Running reservations plus the next request must fit in free and file-backed memory minus 1 GiB. This can count allocated memory twice. |
-| Enforcement | Reservations affect start times only. A job can use more than it asks for. |
+| Memory pressure | New jobs wait until pressure returns to normal. Running reservations plus the next request must fit in free and file-backed memory minus 1 GiB. This can count allocated memory twice. `macjobs status` shows the free and file-backed figure, less that 1 GiB, as the live memory ceiling. |
+| Enforcement | A request for more CPU slots or memory than the whole pool is refused at submission. After that, reservations affect start times only. A job can use more than it asks for. |
 
 ## Running commands
 
