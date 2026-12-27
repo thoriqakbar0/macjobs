@@ -1,14 +1,14 @@
 # macjobs
 
-**Slurm, but for Mac.**
+macjobs is a job queue for your Mac. It starts heavy commands when there is room for them, instead of all at once.
 
-My coding agents were using up RAM like crazy. Now they line up.
-
-Put `macjobs submit --` in front of a heavy command. It runs when your Mac has room for it. You can close the terminal while you wait.
+Put `macjobs submit --` in front of a command. You can close the terminal after that.
 
 ```sh
 macjobs submit --cpu 2 --mem 4G -- cargo build -j 2
 ```
+
+This asks for 2 CPUs and 4 GiB of memory.
 
 ## Install
 
@@ -62,9 +62,9 @@ To use a pipe, wrap the command in a shell:
 macjobs submit -- /bin/sh -c 'git ls-files | wc -l'
 ```
 
-## Good to know
+## Before you use it
 
-- **`--cpu` and `--mem` only decide when a job starts.** A running job can use more than it asked for. Limit the tool itself too, like `-j 2` above.
+- **`--cpu` and `--mem` only decide when a job starts.** A running job can use more than it asked for. Limit the tool itself too. In the example above, `-j 2` does that for Cargo.
 - **Without them, a job asks for 1 CPU and 1 GiB.**
 - **Jobs run in order.** A small job can't skip ahead of a big one.
 - **Keep secrets out of commands and output.** macjobs saves both on your Mac.
@@ -82,7 +82,7 @@ Run `macjobs status`. Your job waits until all of these are true:
 To get in sooner, close some apps, or cancel the job and submit it with a smaller `--mem`.
 
 <details>
-<summary>The exact numbers</summary>
+<summary>Details</summary>
 
 | What | Value |
 | --- | --- |
@@ -91,7 +91,7 @@ To get in sooner, close some apps, or cancel the job and submit it with a smalle
 | Live memory ceiling | Free and file-backed memory minus 1 GiB, or 0 under memory pressure |
 | Too big | `submit` refuses a job that asks for more than the CPUs or memory above |
 | Anagram | An optional tool. Its 2 CPUs and 4 GiB are always set aside, even if you don't have it |
-| Cancel | Sends SIGTERM, then SIGKILL after 2 seconds. Detached child processes can survive |
+| Cancel | Sends SIGTERM, then SIGKILL after 2 seconds if needed. Detached child processes can survive |
 | Special exit codes | 125 result lost, 126 couldn't start, 127 command not found, 130 cancelled, 128 plus the signal number if killed |
 | What a job gets | Your current folder and `PATH`, no input, and few other environment variables |
 | Jobs and logs | `~/.local/state/macjobs`, kept until you delete them |
