@@ -109,7 +109,7 @@ launchctl bootout "gui/$(id -u)/local.macjobs.recovery"
 
 ## Contributing
 
-Run [`python3 verify.py`](verify.py) before you send a change. It tests a temporary copy, not your own queue. Your Mac needs at least 4 CPUs and 4 GiB free for jobs.
+Run [`python3 verify.py`](verify.py) before you send a change. It tests a temporary copy, not your own queue. Before you run it, check `macjobs status`. You need a pool of at least 4 CPUs and 4G, and a live memory ceiling of at least 3G.
 
 For a bug, send the smallest command that shows it, plus your macOS and Python versions. Leave out private data.
 
